@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Patang Udaan</title>
+<meta name="claude:search" content="A one-tap arcade game like Flappy Bird. You fly a paper kite (patang) through gaps between bamboo poles over a dusk city skyline. Tap, click or press space to flap; best score is remembered on your device.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1b1840;--ink:#fff4e0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#14122f;--ink:#fff4e0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14122f;--ink:#fff4e0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Baloo 2",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;overflow:hidden;-webkit-user-select:none;user-select:none}
+canvas{display:block;touch-action:manipulation;border-radius:12px}
+#wrap{position:relative}
+#mute{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(20,18,47,.6);color:var(--ink);font-size:20px;cursor:pointer}
+#sw{position:absolute;bottom:16px;left:0;right:0;display:flex;justify-content:center;gap:12px}
+.dot{width:30px;height:30px;border-radius:50%;border:3px solid rgba(255,244,224,.35);cursor:pointer;padding:0}
+.dot.on{border-color:#fff4e0;transform:scale(1.15)}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="c" width="360" height="600" aria-label="Patang Udaan game"></canvas>
+<button id="mute" aria-label="Sound on/off">🔊</button>
+<div id="sw" role="group" aria-label="Patang ka rang chuno"></div>
+</div>
+<script>
+(function(){
+var W=360,H=600,G=70,cv=document.getElementById('c'),x=cv.getContext('2d');
+function fit(){var s=Math.min(innerWidth/W,innerHeight/H),w=document.getElementById('wrap');w.style.width=W*s+'px';w.style.height=H*s+'px';cv.style.width=W*s+'px';cv.style.height=H*s+'px';}
+addEventListener('resize',fit);fit();
+var best=0;try{best=+localStorage.getItem('patang-best')||0;}catch(e){}
+var ac=null,muted=false;try{muted=localStorage.getItem('patang-mute')==='1';}catch(e){}
+function snd(f,d,type,v,slide){
+  if(muted)return;
+  try{
+    if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state==='suspended')ac.resume();
+    var o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+    o.type=type||'sine';o.frequency.setValueAtTime(f,n);
+    if(slide)o.frequency.exponentialRampToValueAtTime(slide,n+d);
+    g.gain.setValueAtTime(v||.15,n);g.gain.exponentialRampToValueAtTime(.001,n+d);
+    o.connect(g);g.connect(ac.destination);o.start();o.stop(n+d);
+  }catch(e){}
+}
+var PAL=[{n:'Gulabi',a:'#ff3d81',b:'#ffd27a'},{n:'Neela',a:'#3d8bff',b:'#9be7ff'},{n:'Hara',a:'#2ecc71',b:'#d4ff7a'},{n:'Peela',a:'#ffd23d',b:'#ff8a3d'},{n:'Safed',a:'#f2f2f2',b:'#ff3d81'}],ci=0;
+try{ci=+localStorage.getItem('patang-color')||0;if(ci>=PAL.length)ci=0;}catch(e){}
+var sw=document.getElementById('sw'),mb=document.getElementById('mute');
+function paintSw(){
+  sw.innerHTML='';
+  PAL.forEach(function(p,i){
+    var b=document.createElement('button');
+    b.className='dot'+(i===ci?' on':'');
+    b.style.background='linear-gradient(135deg,'+p.a+' 50%,'+p.b+' 50%)';
+    b.setAttribute('aria-label','Patang ka rang: '+p.n);
+    b.onpointerdown=function(e){e.stopPropagation();};
+    b.onclick=function(){ci=i;try{localStorage.setItem('patang-color',ci);}catch(e){}snd(600,.08,'sine',.1);paintSw();};
+    sw.appendChild(b);
+  });
+}
+function toggleMute(){muted=!muted;mb.textContent=muted?'🔇':'🔊';try{localStorage.setItem('patang-mute',muted?'1':'0');}catch(e){}snd(500,.08,'sine',.1);}
+mb.textContent=muted?'🔇':'🔊';
+mb.onpointerdown=function(e){e.stopPropagation();};
+mb.onclick=toggleMute;
+paintSw();
+var st='ready',score=0,t0=0,overAt=0,k,pipes,last=0,scroll=0,clouds=[];
+var skyline=[];for(var i=0;i<14;i++)skyline.push({w:30+Math.random()*30,h:50+Math.random()*90});
+function reset(){k={y:280,v:0,rot:0};pipes=[];score=0;scroll=0;}
+reset();
+function flap(){
+  if(st==='ready'){st='play';k.v=-7;snd(420,.12,'triangle',.15,720);}
+  else if(st==='play'){k.v=-7;snd(420,.12,'triangle',.15,720);}
+  else if(st==='over'&&performance.now()-overAt>450){reset();st='play';k.v=-7;snd(420,.12,'triangle',.15,720);}
+}
+addEventListener('pointerdown',function(e){e.preventDefault();flap();});
+addEventListener('keydown',function(e){if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();flap();}else if(e.code==='KeyM'){toggleMute();}});
+
+function die(){
+  st='over';overAt=performance.now();snd(300,.4,'sawtooth',.18,60);
+  if(score>best){best=score;try{localStorage.setItem('patang-best',best);}catch(e){}}
+}
+function update(d){
+  var sp=2.4+Math.min(score,30)*0.04;
+  if(st==='ready'){k.y=280+Math.sin(performance.now()/260)*8;scroll+=0.8*d;return;}
+  if(st==='over'){if(k.y<H-G-12){k.v+=0.5*d;k.y+=k.v*d;}return;}
+  scroll+=sp*d;
+  k.v+=0.42*d;k.y+=k.v*d;k.rot=Math.max(-0.5,Math.min(0.9,k.v/10));
+  if(!pipes.length||pipes[pipes.length-1].x<W-190){pipes.push({x:W+10,gy:130+Math.random()*290,got:false});}
+  for(var i=0;i<pipes.length;i++){
+    var p=pipes[i];p.x-=sp*d;
+    if(!p.got&&p.x+28<90){p.got=true;score++;snd(880,.15,'square',.08,1320);}
+    if(90+12>p.x&&90-12<p.x+56&&(k.y-12<p.gy-75||k.y+12>p.gy+75))die();
+  }
+  while(pipes.length&&pipes[0].x<-70)pipes.shift();
+  if(k.y+12>H-G)die();
+  if(k.y<12){k.y=12;k.v=0;}
+}
+function pole(px,top,bot){
+  x.fillStyle='#19b6a4';x.fillRect(px+6,top,44,bot-top);
+  x.fillStyle='#0f8a7b';x.fillRect(px+36,top,14,bot-top);
+  x.fillStyle='#ffb347';
+  for(var y=top+20;y<bot;y+=46)x.fillRect(px+4,y,48,6);
+}
+function draw(){
+  var g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2b1f6b');g.addColorStop(0.6,'#c2447a');g.addColorStop(1,'#ffb347');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='#ffd27a';x.beginPath();x.arc(270,400,46,0,7);x.fill();
+  x.fillStyle='#4a2a6e';
+  var off=-(scroll*0.3)%(30*14),bx=off;
+  for(var j=0;j<28;j++){var b=skyline[j%14];x.fillRect(bx,H-G-b.h,b.w,b.h);bx+=b.w+4;}
+  for(var i=0;i<pipes.length;i++){
+    var p=pipes[i];
+    pole(p.x,-4,p.gy-75);pole(p.x,p.gy+75,H-G);
+  }
+  x.fillStyle='#2a1850';x.fillRect(0,H-G,W,G);
+  x.fillStyle='#ffb347';
+  var go=-(scroll%24);for(var q=go;q<W;q+=24)x.fillRect(q,H-G,12,5);
+  // kite
+  x.save();x.translate(90,k.y);x.rotate(k.rot);
+  var tw=Math.sin(performance.now()/90)*6;
+  x.strokeStyle='#fff4e0';x.lineWidth=2;x.beginPath();x.moveTo(-10,6);
+  x.quadraticCurveTo(-26,10+tw,-40,2-tw);x.quadraticCurveTo(-52,-4+tw,-62,6);x.stroke();
+  x.fillStyle=PAL[ci].a;x.beginPath();x.moveTo(0,-16);x.lineTo(14,0);x.lineTo(0,16);x.lineTo(-14,0);x.closePath();x.fill();
+  x.fillStyle=PAL[ci].b;x.beginPath();x.moveTo(0,-16);x.lineTo(14,0);x.lineTo(0,0);x.closePath();x.fill();
+  x.strokeStyle='#fff4e0';x.lineWidth=1.5;x.beginPath();x.moveTo(0,-16);x.lineTo(0,16);x.moveTo(-14,0);x.lineTo(14,0);x.stroke();
+  x.restore();
+  // text
+  x.textAlign='center';x.fillStyle='#fff4e0';
+  if(st==='play'||st==='over'){x.font='800 56px "Baloo 2",system-ui,sans-serif';x.fillText(score,W/2,90);}
+  if(st==='ready'){
+    x.font='800 44px "Baloo 2",system-ui,sans-serif';x.fillText('Patang Udaan',W/2,150);
+    x.font='600 20px "Baloo 2",system-ui,sans-serif';x.fillText('Tap karo, patang ko udao',W/2,190);
+    x.fillText('Bamboo se mat takrana',W/2,216);
+    x.fillText('Neeche se patang ka rang chuno',W/2,H-90);
+    if(best)x.fillText('Best: '+best,W/2,260);
+  }
+  if(st==='over'){
+    x.fillStyle='rgba(20,18,47,.8)';x.fillRect(50,190,260,190);
+    x.fillStyle='#fff4e0';x.font='800 36px "Baloo 2",system-ui,sans-serif';x.fillText('Patang kat gayi!',W/2,242);
+    x.font='600 22px "Baloo 2",system-ui,sans-serif';
+    x.fillText('Score: '+score+'   Best: '+best,W/2,284);
+    x.fillText('Dobara khelne ke liye tap karo',W/2,334);
+  }
+}
+function loop(t){
+  var d=Math.min((t-last)/16.67,2.5);if(!(d>0))d=1;last=t;
+  sw.style.visibility=st==='play'?'hidden':'visible';
+  update(d);draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
